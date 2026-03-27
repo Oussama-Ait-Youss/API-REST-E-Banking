@@ -11,12 +11,9 @@ use Illuminate\Support\Facades\Validator;
 
 class AuthController extends Controller
 {
-    /**
-     * Inscription d'un nouvel utilisateur (US-01)
-     */
+    
     public function register(Request $request)
     {
-        // Validation des données entrantes
         $validator = Validator::make($request->all(), [
             'first_name' => 'required|string|max:255',
             'last_name' => 'required|string|max:255',
@@ -29,25 +26,20 @@ class AuthController extends Controller
             return response()->json(['errors' => $validator->errors()], 422);
         }
 
-        // Création de l'utilisateur
         $user = User::create([
-            'first_name' => $request->first_name,
-            'last_name' => $request->last_name,
+            'name' => $request->first_name . $request->last_name,
             'email' => $request->email,
             'password' => Hash::make($request->password),
             'birth_date' => $request->birth_date,
-            'role' => 'client', // Rôle par défaut
+            'role' => 'client', 
         ]);
 
-        // Connexion immédiate après inscription
         $token = Auth::guard('api')->login($user);
 
         return $this->respondWithToken($token, 'Inscription réussie', 201);
     }
 
-    /**
-     * Connexion (US-02)
-     */
+    
     public function login(Request $request)
     {
         $credentials = $request->only('email', 'password');
@@ -59,41 +51,32 @@ class AuthController extends Controller
         return $this->respondWithToken($token, 'Connexion réussie');
     }
 
-    /**
-     * Déconnexion (Invalide le token)
-     */
+   
     public function logout()
     {
         Auth::guard('api')->logout();
         return response()->json(['message' => 'Déconnexion réussie']);
     }
 
-    /**
-     * Rafraîchir un token expiré
-     */
+    
     public function refresh()
     {
         return $this->respondWithToken(Auth::guard('api')->refresh(), 'Token rafraîchi');
     }
 
-    /**
-     * Récupérer le profil de l'utilisateur connecté
-     */
+    
     public function me()
     {
         return response()->json(Auth::guard('api')->user());
     }
 
-    /**
-     * Formater la réponse contenant le token
-     */
+    
     protected function respondWithToken($token, $message = 'Succès', $status = 200)
     {
         return response()->json([
             'message' => $message,
             'access_token' => $token,
             'token_type' => 'bearer',
-            // Le token expire dans X minutes (défini dans config/jwt.php, par défaut 60)
             'expires_in' => Auth::guard('api')->factory()->getTTL() * 60 
         ], $status);
     }
