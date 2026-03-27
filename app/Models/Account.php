@@ -21,6 +21,8 @@ class Account extends Model
         'balance' => 'decimal:2',
         'overdraft_limit' => 'decimal:2',
         'interest_rate' => 'decimal:2',
+        'created_at' => 'datetime',
+        'updated_at' => 'datetime',
     ];
 
     public function users(): BelongsToMany
@@ -54,5 +56,107 @@ class Account extends Model
     public function receivedTransfers(): HasMany
     {
         return $this->hasMany(Transfer::class, 'to_account_id');
+    }
+
+    public function scopeOfType($query, $type)
+    {
+        return $query->where('type', $type);
+    }
+
+    public function scopeWithStatus($query, $status)
+    {
+        return $query->where('status', $status);
+    }
+
+    public function scopeActive($query)
+    {
+        return $query->where('status', 'ACTIVE');
+    }
+
+    public function isActive(): bool
+    {
+        return $this->status === 'ACTIVE';
+    }
+
+    public function isBlocked(): bool
+    {
+        return $this->status === 'BLOCKED';
+    }
+
+    public function isClosed(): bool
+    {
+        return $this->status === 'CLOSED';
+    }
+
+    public function canWithdraw(): bool
+    {
+        return $this->isActive();
+    }
+
+    public function canReceiveTransfer(): bool
+    {
+        return $this->isActive();
+    }
+
+    public function getAvailableBalance(): float
+    {
+        $balance = $this->balance;
+        if ($this->type === 'COURANT') {
+            $balance += $this->overdraft_limit ?? 0;
+        }
+        return $balance;
+    }
+
+    public function getTypeLabel(): string
+    {
+        return match($this->type) {
+            'COURANT' => 'Compte courant',
+            'EPARGNE' => 'Compte épargne',
+            'MINEUR' => 'Compte mineur',
+            default => 'Inconnu'
+        };
+    }
+
+    public function getStatusLabel(): string
+    {
+        return match($this->status) {
+            'ACTIVE' => 'Actif',
+            'BLOCKED' => 'Bloqué',
+            'CLOSED' => 'Clôturé',
+            default => 'Inconnu'
+        };
+    }
+
+    public function hasOverdraft(): bool
+    {
+        return $this->type === 'COURANT' && ($this->overdraft_limit ?? 0) > 0;
+    }
+
+    public function isMinorAccount(): bool
+    {
+        return $this->type === 'MINEUR';
+    }
+
+    public function isSavingsAccount(): bool
+    {
+        return $this->type === 'EPARGNE';
+    }
+
+    public function getCurrentMonthWithdrawals(): int
+    {
+        return $this->transactions()
+            ->whereIn('type', ['WITHDRAWAL', 'TRANSFER_OUT'])
+            ->whereMonth('created_at', now()->month)
+            ->whereYear('created_at', now()->year)
+            ->count();
+    }
+
+    public function getCurrentMonthWithdrawalTotal(): float
+    {
+        return $this->transactions()
+            ->whereIn('type', ['WITHDRAWAL', 'TRANSFER_OUT'])
+            ->whereMonth('created_at', now()->month)
+            ->whereYear('created_at', now()->year)
+            ->sum('amount');
     }
 }
